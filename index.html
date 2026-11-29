@@ -298,17 +298,31 @@ dialog.confirm{width:min(440px,92vw);border-radius:12px}
         <div class="status" id="aStat" role="status"><span class="t"></span><div class="bar"><i></i></div></div>
       </div>
       <div class="block">
+        <h2>Audio clean-up</h2>
+        <p class="sec prose">Removes steady background noise (machines, fans, compressors, electrical hum) and levels the volume before speech recognition. Listen to the preview to check the narration is clear.</p>
+        <div class="fields">
+          <label class="f" for="nr" style="max-width:360px">Noise reduction<select id="nr"><option value="off">Off (volume levelling only)</option><option value="std" selected>Standard</option><option value="strong">Strong (loud machinery)</option></select><span class="help">Strong can make voices sound thin; use it for very noisy recordings</span></label>
+        </div>
+        <div class="row actions">
+          <button class="btn" id="cleanPrev">Preview cleaned audio</button>
+          <button class="btn" id="cleanDl">Download cleaned WAV</button>
+          <span class="sec" id="cleanInfo"></span>
+        </div>
+        <audio id="cleanAudio" controls hidden style="width:100%;margin-top:16px"></audio>
+        <div class="status" id="nStat" role="status"><span class="t"></span><div class="bar"><i></i></div></div>
+      </div>
+      <div class="block">
         <h2>Speech to text</h2>
         <p class="sec">Whisper turns the narration into timed lines. The in-browser model downloads once, then works offline.</p>
         <div class="fields">
           <label class="f" for="engine">Engine<select id="engine"><option value="local">In-browser Whisper (free, private)</option><option value="openai">OpenAI Whisper API (needs a key)</option></select></label>
           <label class="f" for="model">Model<select id="model">
-            <option value="onnx-community/whisper-tiny.en">Tiny, English (~40 MB, fastest)</option>
-            <option value="onnx-community/whisper-base.en" selected>Base, English (~80 MB)</option>
-            <option value="onnx-community/whisper-small.en">Small, English (~250 MB, most accurate)</option>
+            <option value="onnx-community/whisper-tiny.en">Tiny, English (~40 MB, fastest, least accurate)</option>
+            <option value="onnx-community/whisper-base.en">Base, English (~80 MB)</option>
+            <option value="onnx-community/whisper-small.en" selected>Small, English (~250 MB, recommended for noisy or accented speech)</option>
             <option value="onnx-community/whisper-base">Base, multilingual (~80 MB)</option>
             <option value="onnx-community/whisper-small">Small, multilingual (~250 MB)</option>
-          </select><span class="help">Used by the in-browser engine only</span></label>
+          </select><span class="help">Downloaded once, then cached. Used by the in-browser engine only</span></label>
           <label class="f" for="lang">Language<select id="lang"><option value="">Detect automatically</option><option value="english">English</option><option value="malay">Malay</option></select><span class="help">Malay needs a multilingual model</span></label>
           <label class="chk"><input type="checkbox" id="gpu" checked> Use the GPU when available</label>
         </div>
@@ -447,7 +461,8 @@ $$('.tab').forEach(b=>{b.onclick=()=>openTab(b.dataset.tab);b.onkeydown=e=>{cons
 openTab(store.get('tab','frames'));
 
 /* ---------- remembered settings ---------- */
-['fps','mode','thr','ifmt','q','maxw','engine','model','lang','clientId','tFmt','convPreset'].forEach(k=>{const el=$('#'+k),v=store.get(k,null);if(v!=null)el.value=v;el.addEventListener('change',()=>store.set(k,el.value))});
+['fps','mode','thr','ifmt','q','maxw','engine','model','lang','clientId','tFmt','convPreset','nr'].forEach(k=>{const el=$('#'+k),v=store.get(k,null);if(v!=null)el.value=v;el.addEventListener('change',()=>store.set(k,el.value))});
+if(!store.get('m2',false)){if(store.get('model','')==='onnx-community/whisper-base.en'){$('#model').value='onnx-community/whisper-small.en';store.set('model',$('#model').value)}store.set('m2',true)}
 $('#gpu').checked=store.get('gpu',true);$('#gpu').onchange=e=>store.set('gpu',e.target.checked);
 const rk=store.get('oaKey','');if(rk){$('#oaKey').value=rk;$('#oaRem').checked=true}
 const syncKey=()=>{$('#oaRem').checked?store.set('oaKey',$('#oaKey').value.trim()):store.del('oaKey')};
@@ -485,7 +500,7 @@ document.addEventListener('dragleave',e=>{if(!e.relatedTarget)drop.classList.rem
 document.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');const f=e.dataTransfer.files[0];if(f)loadFile(f)});
 
 function workSummary(){return [S.frames.length&&plural(S.frames.length,'frame'),S.segments.length&&plural(S.segments.length,'transcript line'),S.scenes.length&&plural(S.scenes.length,'scene')].filter(Boolean)}
-function resetWork(){S.frames.forEach(f=>URL.revokeObjectURL(f.url));S.frames=[];S.segments=[];S.scenes=[];S.decoded=null;S.a16=null;renderSheet();renderSegs();renderBoard()}
+function resetWork(){S.frames.forEach(f=>URL.revokeObjectURL(f.url));S.frames=[];S.segments=[];S.scenes=[];S.decoded=null;S.a16=null;S.clean=null;renderSheet();renderSegs();renderBoard()}
 const VEXT=/\.(mp4|m4v|mov|webm|mkv|ogv|avi|wmv|flv|mpe?g|m2v|ts|mts|m2ts|3gp|3g2|vob|asf|hevc|h265|mxf|f4v)$/i;
 async function loadFile(file){
  if(!file)return;
@@ -615,6 +630,60 @@ async function audio16(){
  if(S.a16)return S.a16;const d=await decoded();
  const off=new OfflineAudioContext(1,Math.ceil(d.duration*16000),16000),src=off.createBufferSource();
  src.buffer=d;src.connect(off.destination);src.start();S.a16=(await off.startRendering()).getChannelData(0);return S.a16}
+/*DSP-START*/
+function biquad(x,type,f0,sr,Q){const w=2*Math.PI*f0/sr,c=Math.cos(w),al=Math.sin(w)/(2*Q),a0=1+al;
+ const b=type==='hp'?[(1+c)/2,-(1+c),(1+c)/2]:[(1-c)/2,1-c,(1-c)/2],a1=-2*c/a0,a2=(1-al)/a0,b0=b[0]/a0,b1=b[1]/a0,b2=b[2]/a0;
+ const y=new Float32Array(x.length);let x1=0,x2=0,y1=0,y2=0;
+ for(let i=0;i<x.length;i++){const v=b0*x[i]+b1*x1+b2*x2-a1*y1-a2*y2;x2=x1;x1=x[i];y2=y1;y1=v;y[i]=v}return y}
+function fft(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+ for(let len=2;len<=n;len<<=1){const ang=-2*Math.PI/len,wr=Math.cos(ang),wi=Math.sin(ang);
+  for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<len/2;k++){const a=i+k,b=a+len/2,tr=re[b]*cr-im[b]*ci,ti=re[b]*ci+im[b]*cr;re[b]=re[a]-tr;im[b]=im[a]-ti;re[a]+=tr;im[a]+=ti;const nr=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=nr}}}}
+// Spectral gating: noise floor per frequency bin = 20th percentile of frame power (minimum statistics),
+// gain = sqrt(1 - beta*noise/power) floored at gmin, smoothed across frequency and time to avoid "musical noise".
+function spectralGate(x,beta,gmin){
+ const N=512,H=128,B=N/2+1,nF=Math.max(1,Math.ceil(Math.max(0,x.length-N)/H)+1),L=(nF-1)*H+N;
+ const pad=new Float32Array(L);pad.set(x);const win=new Float64Array(N);for(let i=0;i<N;i++)win[i]=Math.sqrt(0.5-0.5*Math.cos(2*Math.PI*i/N));
+ const re=new Float64Array(N),im=new Float64Array(N);
+ const step=Math.max(1,Math.floor(nF/6000)),ns=Math.ceil(nF/step),P=new Float32Array(ns*B);let k=0;
+ for(let f=0;f<nF;f+=step,k++){for(let i=0;i<N;i++){re[i]=pad[f*H+i]*win[i];im[i]=0}fft(re,im);for(let b=0;b<B;b++)P[b*ns+k]=re[b]*re[b]+im[b]*im[b]}
+ const noise=new Float64Array(B);for(let b=0;b<B;b++){const sub=P.subarray(b*ns,b*ns+k).sort();noise[b]=sub[Math.floor(k*0.2)]}
+ const out=new Float32Array(L),g=new Float64Array(B),gp=new Float64Array(B).fill(1);
+ for(let f=0;f<nF;f++){
+  for(let i=0;i<N;i++){re[i]=pad[f*H+i]*win[i];im[i]=0}fft(re,im);
+  for(let b=0;b<B;b++){const p=re[b]*re[b]+im[b]*im[b];g[b]=Math.max(gmin,Math.sqrt(Math.max(0,1-beta*noise[b]/(p+1e-12))))}
+  for(let b=0;b<B;b++){const sm=(g[Math.max(0,b-1)]+2*g[b]+g[Math.min(B-1,b+1)])/4,gs=Math.max(sm,0.7*gp[b]);gp[b]=gs;
+   re[b]*=gs;im[b]*=gs;if(b>0&&b<N/2){re[N-b]*=gs;im[N-b]*=gs}}
+  for(let i=0;i<N;i++)im[i]=-im[i];fft(re,im);
+  for(let i=0;i<N;i++)out[f*H+i]+=re[i]/N*win[i]/2}
+ return out.subarray(0,x.length)}
+// Volume levelling: active-speech RMS to -20 dBFS (max +26 dB), soft limiter above 0.9. Also returns activity per 30 ms frame.
+function levelAudio(x,sr){
+ const W=Math.round(sr*0.03),nF=Math.max(1,Math.floor(x.length/W)),e=new Float32Array(nF);
+ for(let f=0;f<nF;f++){let s=0;for(let i=f*W;i<(f+1)*W;i++)s+=x[i]*x[i];e[f]=s/W+1e-12}
+ const sorted=Float32Array.from(e).sort(),floor=sorted[Math.floor(nF*0.1)],act=new Uint8Array(nF);
+ let as=0,an=0;for(let f=0;f<nF;f++){if(e[f]>floor*15.8){act[f]=1;as+=e[f];an++}}
+ const rms=Math.sqrt(an?as/an:sorted[Math.floor(nF*0.5)]),inDb=20*Math.log10(rms),gain=Math.min(20,0.1/rms),y=new Float32Array(x.length);
+ for(let i=0;i<x.length;i++){let v=x[i]*gain;const a=Math.abs(v);if(a>0.9)v=Math.sign(v)*(0.9+0.1*Math.tanh((a-0.9)/0.1));y[i]=v}
+ return {y,inDb,act,W,speech:an/nF}}
+/*DSP-END*/
+const NR={off:null,std:[1.6,0.18],strong:[2.6,0.07]};
+async function cleanAudio(){
+ const mode=$('#nr').value;if(S.clean&&S.clean.mode===mode)return S.clean;
+ const a=await audio16();stat('#nStat','Cleaning the audio…',null);await new Promise(r=>setTimeout(r,30));
+ let x=biquad(biquad(a,'hp',100,16000,0.707),'hp',100,16000,0.707);x=biquad(x,'lp',7200,16000,0.707);
+ if(NR[mode])x=spectralGate(x,...NR[mode]);
+ const L=levelAudio(x,16000);S.clean={mode,...L};
+ $('#cleanInfo').textContent=`Input level ${L.inDb.toFixed(0)} dBFS, levelled to -20 dBFS. Speech-like sound in ${Math.round(L.speech*100)}% of the audio.`;
+ stat('#nStat',null);return S.clean}
+const activity=(s,e)=>{const c=S.clean;if(!c)return 1;const a=Math.floor(s*16000/c.W),b=Math.max(a+1,Math.floor(e*16000/c.W));let n=0;for(let i=a;i<b&&i<c.act.length;i++)n+=c.act[i];return n/(b-a)};
+$('#nr').addEventListener('change',()=>{S.clean=null;$('#cleanAudio').hidden=true;$('#cleanInfo').textContent=''});
+$('#cleanPrev').onclick=async e=>{if(!needVideo('audio'))return;const btn=e.currentTarget;btn.disabled=true;
+ try{const c=await cleanAudio(),au=$('#cleanAudio');if(au.src)URL.revokeObjectURL(au.src);au.src=URL.createObjectURL(new Blob([encodeWav([c.y],16000)],{type:'audio/wav'}));au.hidden=false;au.play().catch(()=>{})}
+ catch(err){stat('#nStat',null);err.user?fail(err.message):fail('The audio could not be cleaned. Try again, or set Noise reduction to Off.',String(err&&err.stack||err))}btn.disabled=false};
+$('#cleanDl').onclick=async e=>{if(!needVideo('audio'))return;const btn=e.currentTarget;btn.disabled=true;
+ try{const c=await cleanAudio();save(new Blob([encodeWav([c.y],16000)],{type:'audio/wav'}),`${S.name}_speech_clean.wav`)}
+ catch(err){stat('#nStat',null);err.user?fail(err.message):fail('The audio could not be cleaned. Try again, or set Noise reduction to Off.',String(err&&err.stack||err))}btn.disabled=false};
+
 function encodeWav(chs,sr){const n=chs[0].length,c=chs.length,b=new ArrayBuffer(44+n*c*2),d=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)d.setUint8(o+i,s.charCodeAt(i))};
  w(0,'RIFF');d.setUint32(4,36+n*c*2,true);w(8,'WAVE');w(12,'fmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,c,true);d.setUint32(24,sr,true);d.setUint32(28,sr*c*2,true);d.setUint16(32,c*2,true);d.setUint16(34,16,true);w(36,'data');d.setUint32(40,n*c*2,true);
  let o=44;for(let i=0;i<n;i++)for(let k=0;k<c;k++){const x=Math.max(-1,Math.min(1,chs[k][i]));d.setInt16(o,x<0?x*32768:x*32767,true);o+=2}return b}
@@ -664,6 +733,14 @@ async function openaiBlock(chunk,off){
  const r=await fetch('https://api.openai.com/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+key},body:fd});
  if(!r.ok){const x=new Error('OpenAI '+r.status+': '+(await r.text()).slice(0,400));x.openai=r.status;throw x}
  const j=await r.json();return (j.segments||[]).map(x=>({s:off+x.start,e:off+x.end,text:x.text.trim()})).filter(x=>x.text)}
+function toSegs(out,off,len){out=Array.isArray(out)?out[0]:out;if(!out)return[];
+ const ch=(out.chunks||[]).map(c=>({s:off+((c.timestamp&&c.timestamp[0])??0),e:off+((c.timestamp&&c.timestamp[1])??len),text:(c.text||'').trim()})).filter(x=>x.text);
+ if(ch.length)return ch;const t=(out.text||'').trim();return t?[{s:off,e:off+len,text:t}]:[]}
+// Whisper invents text on noise/silence: drop sound tags, known filler phrases, short "thank you"-type lines over non-speech, and repeat loops.
+const HALLU=/^(thanks? (you )?for watching.*|please subscribe.*|subtitles? by.*|transcribed by.*|www\..*|\.+|-+)$/i,WEAK=/^(thank you\.?|you\.?|bye\.?|okay\.?)$/i;
+function tidySegs(segs){const out=[];for(const g of segs){const t=g.text.replace(/\[[^\]]*\]|\([^)]*\)|[♪♫*]+/g,'').replace(/\s+/g,' ').trim();
+ if(!t||HALLU.test(t))continue;if(WEAK.test(t)&&activity(g.s,g.e)<0.3)continue;
+ const prev=out[out.length-1]||S.segments[S.segments.length-1];if(prev&&prev.text===t)continue;out.push({...g,text:t})}return out}
 function setBusyT(on){S.busyT=on;$('#tr').hidden=on;$('#trStop').hidden=!on;if(!on)$('#tr').focus({preventScroll:true})}
 
 $('#tr').onclick=async()=>{
@@ -678,7 +755,8 @@ async function transcribe(engine,model,language){
  setBusyT(true);S.stopT=false;
  try{
   stat('#tStat','Reading the audio track…',0.02);
-  const a=await audio16(),sr=16000,bl=blocks(a,sr,engine==='openai'?600:120);
+  const c=await cleanAudio(),a=c.y,sr=16000,bl=blocks(a,sr,engine==='openai'?600:120);
+  if(c.speech<0.03)toast('Very little speech-like sound was found in this audio. Results may be empty; play the cleaned preview to check.');
   S.segments=[];renderSegs();
   let device=(engine==='local'&&$('#gpu').checked&&'gpu' in navigator)?'webgpu':'wasm';
   for(let b=0;b<bl.length&&!S.stopT;b++){
@@ -690,11 +768,18 @@ async function transcribe(engine,model,language){
     let out;
     try{out=await askWorker({audio:a.slice(s,e),model,language,device},label)}
     catch(err){if(device!=='webgpu'||err.blocked)throw err;device='wasm';worker&&worker.terminate();worker=null;toast('The GPU path failed, so transcription continues on the CPU (slower).');out=await askWorker({audio:a.slice(s,e),model,language,device},label)}
-    segs=(out.chunks||[]).map(c=>({s:off+(c.timestamp[0]??0),e:off+(c.timestamp[1]??len),text:(c.text||'').trim()})).filter(x=>x.text);
+    segs=toSegs(out,off,len);
+    if(!segs.length&&device==='webgpu'&&activity(off,off+len)>0.1){
+     stat('#tStat',`No words came back from the GPU for ${fmt(off)} to ${fmt(off+len)}; retrying on the CPU…`,null);
+     worker&&worker.terminate();worker=null;
+     const s2=toSegs(await askWorker({audio:a.slice(s,e),model,language,device:'wasm'},label.replace('GPU','CPU')),off,len);
+     if(s2.length){device='wasm';segs=s2;toast('The GPU returned no words, so transcription continues on the CPU (slower but reliable).')}}
    }
+   segs=tidySegs(segs);
    S.segments.push(...segs);renderSegs();persist();
   }
   const words=S.segments.reduce((n,g)=>n+g.text.split(/\s+/).length,0);
+  if(!S.segments.length&&!S.stopT)toast('No speech was recognised. Play the cleaned preview to check the narration is audible, then try Strong noise reduction or the Small model.',{action:()=>$('#cleanPrev').click(),label:'Preview cleaned audio'});
   stat('#tStat',`${S.stopT?'Stopped':'Done'}: ${plural(S.segments.length,'line')}, ${plural(words,'word')}`,1);
  }catch(err){stat('#tStat',null);const d=String(err&&err.stack||err);
   if(err.user)fail(err.message);
