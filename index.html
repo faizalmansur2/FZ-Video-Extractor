@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FZ Explainer Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+/* VOICE: workshop tool — calm, exact, no decoration
+   IDEA: an editor's light table: film stage on the left, the video "record" and its outputs on the right
+   PICTURE: the video stage and the contact sheet of extracted frames
+   COLOUR and TYPE: white L0, light L1 panels with hairlines, graphite stage, one record-red accent; Archivo 600 + Inter 400/500/600
+   LAYOUT: Pattern 2 Detail/Record — record header, metadata line, tabs; stage stacks above on narrow (<768px) */
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#0f1013);--l1:light-dark(#f6f7f9,#16171b);
+ --line:light-dark(rgba(17,19,24,.10),rgba(236,238,242,.12));--line2:light-dark(rgba(17,19,24,.22),rgba(236,238,242,.24));
+ --ink:light-dark(#111318,#eceef2);--mute:light-dark(#535963,#a3a9b3);
+ --acc:#c92a24;--danger:light-dark(#dc2626,#f87171);--stage:#16171b;
+ --m100:100ms;--m200:200ms}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;font-weight:600;margin:0;line-height:1.2}
+h1{font-size:24px}h2{font-size:20px}h3{font-size:16px}
+p{margin:0}
+.sec{font-size:14px;color:var(--mute)}
+.meta{font-size:12px;color:var(--mute);line-height:1.4}
+.prose{max-width:68ch}
+
+/* chrome */
+.top{display:flex;align-items:center;gap:12px;padding:12px 24px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{font:600 20px/1.2 Archivo,sans-serif;display:flex;align-items:center;gap:8px}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--acc)}
+.top .grow{flex:1}
+
+/* layout */
+main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);min-height:calc(100vh - 57px)}
+.stage{background:var(--stage);color:#eceef2;padding:24px}
+.stage-in{position:sticky;top:24px;display:flex;flex-direction:column;gap:16px}
+.page{padding:24px 24px 48px;max-width:1280px;width:100%}
+@media(max-width:767.98px){main{grid-template-columns:1fr}.stage{padding:16px}.stage-in{position:static}.page{padding:16px 16px 48px}.top{padding:12px 16px}}
+
+/* stage */
+video{width:100%;border-radius:8px;background:#000;display:none;max-height:56vh}
+.has-video video{display:block}.has-video .drop{display:none}
+.drop{border:2px dashed #3d4049;border-radius:12px;padding:32px 16px;text-align:center;display:grid;gap:16px;place-items:center;min-height:320px;align-content:center}
+.drop.over{border-color:var(--acc);background:#221617}
+.drop p{color:#b0b5be;max-width:36ch;font-size:14px}
+.stage .btn{background:#24262d;border-color:#3a3d47;color:#eceef2}
+.stage .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+
+/* controls */
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grow{flex:1}
+.btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line2);background:var(--bg);color:var(--ink);font:500 16px Inter,sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+@media(hover:hover){.btn:hover{border-color:var(--mute)}}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff;font-weight:600}
+.btn.sm{font-size:14px;padding:0 12px}
+.ic{width:44px;height:44px;padding:0;flex:none}
+.ic svg{width:20px;height:20px}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--acc) 70%,transparent);outline-offset:2px}
+label.f{display:grid;gap:4px;font-size:14px;font-weight:500;align-content:start}
+.help{font-size:12px;color:var(--mute);font-weight:400;line-height:1.4}
+.err{font-size:12px;color:var(--danger);font-weight:500;line-height:1.4}
+input,select,textarea{font:400 16px Inter,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:8px 12px;min-height:44px;width:100%}
+input[aria-invalid=true]{border-color:var(--danger)}
+textarea{resize:vertical;min-height:64px;line-height:1.5}
+input[type=range]{padding:0;border:0;accent-color:var(--acc)}
+input[type=checkbox]{width:20px;min-height:20px;margin:0;accent-color:var(--acc)}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:500;min-height:44px;cursor:pointer}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:16px}
+details.more{margin-top:16px;border-top:1px solid var(--line);padding-top:8px}
+details.more summary{cursor:pointer;font-weight:500;font-size:14px;line-height:44px;min-height:44px}
+details.more .fields{margin-top:8px}
+
+/* tooltip (hover + keyboard focus) */
+[data-tip]{position:relative}
+[data-tip]::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);right:0;background:var(--ink);color:var(--bg);font:500 12px/1.4 Inter,sans-serif;padding:4px 8px;border-radius:4px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity var(--m100) ease-out;z-index:5}
+@media(hover:hover){[data-tip]:hover::after{opacity:1}}
+[data-tip]:focus-visible::after{opacity:1}
+
+/* record header + tabs */
+.rec{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;margin-bottom:16px}
+.rec .id{flex:1 1 280px;display:grid;gap:4px}
+.rec h1{overflow-wrap:anywhere}
+.notice{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px solid var(--line2);background:var(--l1);border-radius:8px;padding:8px 8px 8px 16px;margin-bottom:16px;font-size:14px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:24px;overflow-x:auto;scroll-snap-type:x mandatory}
+.tab{flex:none;scroll-snap-align:start;background:none;border:0;border-bottom:3px solid transparent;padding:8px 12px;font:500 16px Inter,sans-serif;color:var(--mute);cursor:pointer;min-height:48px;white-space:nowrap}
+.tab[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+.tab .cnt{font-size:14px;color:var(--mute);margin-left:4px;font-variant-numeric:tabular-nums}
+.pane{display:none}.pane.on{display:block}
+.block{padding-bottom:24px;margin-bottom:24px;border-bottom:1px solid var(--line)}
+.block>h2{margin-bottom:4px}.block>.sec{margin-bottom:16px}
+.actions{margin-top:16px}
+
+/* progress */
+.status{display:none;gap:8px;margin-top:16px}.status.on{display:grid}
+.status .t{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:var(--acc);transform:scaleX(0);transform-origin:left;transition:transform var(--m200) ease-out}
+
+/* L1 list panels */
+.panel{border:1px solid var(--line);border-radius:12px;background:var(--l1)}
+.panel-hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 8px 8px 16px;border-bottom:1px solid var(--line)}
+.panel-hd strong{font-weight:600;font-variant-numeric:tabular-nums}
+.panel-bd{padding:16px}
+.empty{display:grid;gap:8px;justify-items:start;padding:32px 24px}
+.empty h3{font-size:16px}.empty p{font-size:14px;color:var(--mute);max-width:56ch}
+.empty .btn{margin-top:8px}
+
+/* frames */
+.sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.fr{margin:0;border-radius:8px;background:var(--bg);border:1px solid var(--line)}
+.fr.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.pick{display:block;width:100%;padding:0;border:0;background:#000;border-radius:7px 7px 0 0;cursor:pointer;position:relative}
+.pick img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;border-radius:7px 7px 0 0}
+.pick .box{position:absolute;top:8px;left:8px;width:24px;height:24px;border-radius:4px;border:2px solid #fff;background:rgba(0,0,0,.35);display:grid;place-items:center;color:#fff}
+.pick[aria-pressed=true] .box{background:var(--acc);border-color:var(--acc)}
+.pick[aria-pressed=false] img{opacity:.55}
+.pick .box svg{width:16px;height:16px;visibility:hidden}.pick[aria-pressed=true] .box svg{visibility:visible}
+.fr figcaption{display:flex;align-items:center;gap:4px;padding:0 0 0 4px}
+.tm{background:none;border:0;color:var(--ink);font:500 14px Inter,sans-serif;min-height:44px;padding:0 8px;cursor:pointer;font-variant-numeric:tabular-nums;text-decoration:underline dotted;text-underline-offset:3px}
+.fr .ic{border:0;background:none;color:var(--ink);border-radius:6px}
+
+/* transcript */
+.seg{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:start;padding:8px 8px 8px 16px;border-bottom:1px solid var(--line)}
+.seg:last-child{border-bottom:0}
+.seg .tm{text-decoration:none;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-width:72px}
+.seg textarea{min-height:44px;border-color:transparent;background:transparent;padding:8px}
+.seg textarea:focus{border-color:var(--line2);background:var(--bg)}
+
+/* storyboard */
+.scene{display:grid;grid-template-columns:minmax(0,224px) minmax(0,1fr);gap:16px;padding:16px;border-bottom:1px solid var(--line)}
+.scene:last-child{border-bottom:0}
+.scene img,.scene .noimg{width:100%;border-radius:6px;background:#000;aspect-ratio:16/9;object-fit:contain}
+.scene .noimg{display:grid;place-items:center;color:#b0b5be;font-size:12px;text-align:center;padding:8px}
+.scene .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.scene .hd .tc{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.scene .flds{display:grid;gap:12px}
+@media(max-width:767.98px){.scene{grid-template-columns:1fr}}
+
+/* settings */
+ol.steps{padding-left:24px;margin:8px 0 16px;display:grid;gap:4px;font-size:14px;max-width:68ch}
+code{background:var(--l1);border:1px solid var(--line);padding:0 4px;border-radius:4px;font-size:14px;overflow-wrap:anywhere}
+a{color:var(--acc)}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--bg);color:var(--ink);border:1px solid var(--line2);padding:8px 8px 8px 16px;border-radius:8px;font-size:14px;width:max-content;max-width:min(92vw,600px);box-shadow:0 4px 16px rgba(0,0,0,.08);display:flex;gap:8px;align-items:center;flex-wrap:wrap;opacity:0;pointer-events:none;transition:opacity var(--m200) ease-out;z-index:50}
+.toast.on{opacity:1;pointer-events:auto}
+.toast.err{border-color:var(--danger)}
+.toast span{flex:1 1 240px;padding:8px 0}
+
+/* overlays */
+dialog{border:1px solid var(--line2);padding:0;background:var(--bg);color:var(--ink);box-shadow:0 8px 32px rgba(0,0,0,.08)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog.drawer{margin:0 0 0 auto;width:min(480px,100vw);height:100dvh;max-height:100dvh;border-width:0 0 0 1px;border-radius:0}
+dialog.drawer[open]{animation:slideIn var(--m200) ease-out}
+@keyframes slideIn{from{transform:translateX(100%)}}
+.dw{display:flex;flex-direction:column;height:100%}
+.dw-hd{display:flex;align-items:center;gap:8px;padding:16px 16px 16px 24px;border-bottom:1px solid var(--line)}
+.dw-bd{padding:24px;display:grid;gap:16px;overflow:auto;align-content:start;flex:1}
+.inl{display:flex;gap:8px;align-items:end}.inl label{flex:1}
+.ditem{display:flex;gap:12px;align-items:center;text-align:left;width:100%;min-height:48px;padding:8px 16px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;font:400 16px Inter,sans-serif}
+.ditem:last-child{border-bottom:0}
+@media(hover:hover){.ditem:hover{background:var(--bg)}}
+.ditem .meta{margin-left:auto;white-space:nowrap}
+.skel{height:48px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 16px}
+.skel i{display:block;height:12px;width:60%;border-radius:4px;background:var(--line)}
+dialog.confirm{width:min(440px,92vw);border-radius:12px}
+.cf{padding:24px;display:grid;gap:12px}
+.cf .row{justify-content:flex-end;margin-top:8px}
+.has-video.bad-video video{display:none}
+.unplay{display:none;border:1px solid #3a3d47;border-radius:12px;padding:32px 16px;text-align:center;gap:8px;place-items:center;min-height:240px;align-content:center}
+.bad-video .unplay{display:grid}.unplay p{color:#b0b5be;font-size:14px;max-width:40ch}
+.conv{align-items:end;padding:16px}
+.conv .txt{flex:1 1 280px;display:grid;gap:4px}
+.conv .status{flex-basis:100%;margin-top:0}
+@media(prefers-reduced-motion:reduce){*,*::after{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="dot" aria-hidden="true"></span>FZ Explainer Studio</div>
+  <span class="grow"></span>
+  <span class="sec">Created by Faizal Mansur with AI</span>
+</header>
+
+<main>
+  <section class="stage" aria-label="Video"><div class="stage-in">
+    <div class="drop" id="drop">
+      <h2>Drop an explainer video here</h2>
+      <p>The video stays on this computer unless you choose the OpenAI transcription engine.</p>
+      <div class="row" style="justify-content:center">
+        <button class="btn pri" data-act="open">Open video file</button>
+        <button class="btn" data-act="drive">Open from Google Drive</button>
+      </div>
+      <p>MP4, MOV, MKV, WebM, AVI, WMV, MPEG, TS and 3GP all open. Formats the browser can't play are converted to MP4 here.</p>
+      <p>Using Google Drive for desktop? Your Drive is already a folder on this PC, so Open video file reaches it directly.</p>
+    </div>
+    <div class="unplay" id="unplay"><h2>Preparing a playable copy</h2><p>This browser can't decode this video's picture, so a copy is being made on this computer. Progress shows on the right. The original file isn't changed.</p></div>
+    <video id="video" controls playsinline></video>
+    <input type="file" id="file" accept="video/*,.mkv,.mov,.m4v,.avi,.wmv,.flv,.mpg,.mpeg,.m2v,.ts,.mts,.m2ts,.3gp,.3g2,.ogv,.vob,.asf,.hevc,.h265,.mxf,.f4v" hidden>
+  </div></section>
+
+  <section class="page">
+    <div class="rec">
+      <div class="id">
+        <h1 id="recName">No video open</h1>
+        <p class="sec" id="recMeta">Open a video to extract frames, transcribe the narration and build a storyboard.</p>
+      </div>
+      <div class="row" id="recBtns" hidden>
+        <button class="btn sm" data-act="open">Open another video</button>
+        <button class="btn sm" data-act="drive">Open from Drive</button>
+      </div>
+    </div>
+    <div class="notice" id="restore" hidden>
+      <span class="grow" id="restoreTxt"></span>
+      <button class="btn sm pri" id="restoreYes">Restore saved work</button>
+      <button class="btn sm" id="restoreNo">Discard saved work</button>
+    </div>
+
+    <div class="notice conv" id="conv" hidden>
+      <div class="txt"><strong id="convTitle"></strong><span class="sec" id="convTxt"></span></div>
+      <label class="f" for="convPreset" id="convPresetL">Conversion
+        <select id="convPreset"><option value="balanced">Balanced: 720p, original frame rate</option><option value="fast">Fastest: 720p, 15 fps</option><option value="high">Best: original resolution</option></select></label>
+      <button class="btn pri" id="convGo">Try again</button>
+      <button class="btn" id="convStop" hidden>Stop preparing</button>
+      <button class="btn pri" id="convSave" hidden>Download converted MP4</button>
+      <button class="btn" id="convHide" hidden>Hide this message</button>
+      <div class="status" id="cStat" role="status"><span class="t"></span><div class="bar"><i></i></div></div>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button class="tab" role="tab" id="t-frames" aria-controls="tab-frames" data-tab="frames" aria-selected="true">Frames<span class="cnt" id="cFrames"></span></button>
+      <button class="tab" role="tab" id="t-audio" aria-controls="tab-audio" data-tab="audio" aria-selected="false" tabindex="-1">Transcript<span class="cnt" id="cSegs"></span></button>
+      <button class="tab" role="tab" id="t-board" aria-controls="tab-board" data-tab="board" aria-selected="false" tabindex="-1">Storyboard<span class="cnt" id="cScenes"></span></button>
+      <button class="tab" role="tab" id="t-settings" aria-controls="tab-settings" data-tab="settings" aria-selected="false" tabindex="-1">Settings</button>
+    </nav>
+
+    <!-- FRAMES -->
+    <div class="pane on" id="tab-frames" role="tabpanel" aria-labelledby="t-frames">
+      <div class="block">
+        <h2>Sampling</h2>
+        <p class="sec">How often to grab a picture, and whether to keep only the frames where the picture changes.</p>
+        <div class="fields">
+          <label class="f" for="fps">Frames per second
+            <input type="number" id="fps" min="0.01" max="60" step="0.1" value="1" inputmode="decimal" aria-describedby="fpsHint fpsErr">
+            <span class="help" id="fpsHint">1 frame every second</span><span class="err" id="fpsErr" hidden></span></label>
+          <label class="f" for="mode">Frames to keep
+            <select id="mode"><option value="changes">Picture changes only</option><option value="all">Every sampled frame</option></select>
+            <span class="help">Changes only removes near-duplicate frames</span></label>
+          <label class="f" for="thr">Change sensitivity
+            <input type="range" id="thr" min="1" max="30" step="0.5" value="8" aria-describedby="thrHint">
+            <span class="help" id="thrHint">Mark a scene start when 8% of the picture changes</span></label>
+        </div>
+        <details class="more" id="outOpts">
+          <summary>Time range and image options</summary>
+          <div class="fields">
+            <label class="f" for="t0">Start (seconds)<input type="number" id="t0" min="0" step="0.1" value="0" inputmode="decimal" aria-describedby="t0Err"><span class="err" id="t0Err" hidden></span></label>
+            <label class="f" for="t1">End (seconds)<input type="number" id="t1" min="0" step="0.1" inputmode="decimal" aria-describedby="t1Help t1Err"><span class="help" id="t1Help">Leave empty for the end of the video</span><span class="err" id="t1Err" hidden></span></label>
+            <label class="f" for="ifmt">Image format<select id="ifmt"><option value="image/jpeg">JPG</option><option value="image/png">PNG (lossless)</option><option value="image/webp">WebP</option></select></label>
+            <label class="f" for="q">Image quality<input type="range" id="q" min="0.5" max="1" step="0.01" value="0.92" aria-describedby="qHint"><span class="help" id="qHint">92%</span></label>
+            <label class="f" for="maxw">Image width<select id="maxw"><option value="0">Original size</option><option value="1920">1920 px</option><option value="1280">1280 px</option><option value="854">854 px</option></select></label>
+          </div>
+        </details>
+        <div class="row actions">
+          <button class="btn pri" id="go">Extract frames</button>
+          <button class="btn" id="stop" hidden>Stop extraction</button>
+          <span class="sec" id="est"></span>
+        </div>
+        <div class="status" id="fStat" role="status"><span class="t"></span><div class="bar"><i></i></div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd" id="fTools" hidden>
+          <strong id="fCount"></strong><span class="grow"></span>
+          <button class="btn sm" id="selAll">Select all</button>
+          <button class="btn sm" id="selCuts">Select scene starts</button>
+          <button class="btn sm" id="selNone">Clear selection</button>
+          <button class="btn sm pri" id="zip">Download selected (ZIP)</button>
+        </div>
+        <div class="panel-bd" id="sheetWrap"><div class="sheet" id="sheet"></div></div>
+      </div>
+    </div>
+
+    <!-- TRANSCRIPT -->
+    <div class="pane" id="tab-audio" role="tabpanel" aria-labelledby="t-audio">
+      <div class="block">
+        <h2>Audio track</h2>
+        <p class="sec">Save the soundtrack on its own. Speech WAV is about 2 MB per minute; full quality is about 10 MB per minute.</p>
+        <div class="row">
+          <button class="btn" id="wav16">Download speech WAV (16 kHz)</button>
+          <button class="btn" id="wavFull">Download full-quality WAV</button>
+        </div>
+        <div class="status" id="aStat" role="status"><span class="t"></span><div class="bar"><i></i></div></div>
+      </div>
+      <div class="block">
+        <h2>Speech to text</h2>
+        <p class="sec">Whisper turns the narration into timed lines. The in-browser model downloads once, then works offline.</p>
+        <div class="fields">
+          <label class="f" for="engine">Engine<select id="engine"><option value="local">In-browser Whisper (free, private)</option><option value="openai">OpenAI Whisper API (needs a key)</option></select></label>
+          <label class="f" for="model">Model<select id="model">
+            <option value="onnx-community/whisper-tiny.en">Tiny, English (~40 MB, fastest)</option>
+            <option value="onnx-community/whisper-base.en" selected>Base, English (~80 MB)</option>
+            <option value="onnx-community/whisper-small.en">Small, English (~250 MB, most accurate)</option>
+            <option value="onnx-community/whisper-base">Base, multilingual (~80 MB)</option>
+            <option value="onnx-community/whisper-small">Small, multilingual (~250 MB)</option>
+          </select><span class="help">Used by the in-browser engine only</span></label>
+          <label class="f" for="lang">Language<select id="lang"><option value="">Detect automatically</option><option value="english">English</option><option value="malay">Malay</option></select><span class="help">Malay needs a multilingual model</span></label>
+          <label class="chk"><input type="checkbox" id="gpu" checked> Use the GPU when available</label>
+        </div>
+        <div class="row actions">
+          <button class="btn pri" id="tr">Transcribe audio</button>
+          <button class="btn" id="trStop" hidden>Stop after this block</button>
+        </div>
+        <div class="status" id="tStat" role="status"><span class="t"></span><div class="bar"><i></i></div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd" id="tTools" hidden>
+          <strong id="tCount"></strong><span class="grow"></span>
+          <button class="btn sm" id="copyT">Copy transcript</button>
+          <label class="sec" for="tFmt">Format</label>
+          <select id="tFmt" style="width:auto"><option value="srt">SRT subtitles</option><option value="vtt">VTT subtitles</option><option value="ttxt">Text with times</option><option value="txt">Plain text</option><option value="json">JSON</option></select>
+          <button class="btn sm pri" id="dlT">Download transcript</button>
+        </div>
+        <div id="segs"></div>
+      </div>
+    </div>
+
+    <!-- STORYBOARD -->
+    <div class="pane" id="tab-board" role="tabpanel" aria-labelledby="t-board">
+      <div class="block">
+        <h2>Scene storyboard</h2>
+        <p class="sec prose">Splits the video at each scene start, attaches the narration, and records how each scene should look in the clean version. The scene pack is the input for the animated explainer.</p>
+        <div class="row actions">
+          <button class="btn pri" id="build">Build storyboard</button>
+          <button class="btn" id="repull" hidden>Re-attach narration</button>
+        </div>
+        <div class="status" id="bStat" role="status"><span class="t"></span><div class="bar"><i></i></div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd" id="bTools" hidden>
+          <strong id="bCount"></strong><span class="grow"></span>
+          <button class="btn sm" id="bCopy">Copy storyboard</button>
+          <button class="btn sm" id="bJson">Download JSON</button>
+          <button class="btn sm pri" id="bZip">Download scene pack</button>
+        </div>
+        <div id="board"></div>
+      </div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="pane" id="tab-settings" role="tabpanel" aria-labelledby="t-settings">
+      <div class="block">
+        <h2>Google Drive access</h2>
+        <p class="sec prose">Lets the app list and open videos in your Drive. Read-only: nothing is uploaded or changed.</p>
+        <ol class="steps">
+          <li>Open <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> and create a project.</li>
+          <li>In APIs &amp; Services → Library, enable <b>Google Drive API</b>.</li>
+          <li>Set up the OAuth consent screen as <b>External</b>, keep it in <b>Testing</b>, and add your Gmail address as a test user.</li>
+          <li>In Credentials, create an <b>OAuth client ID</b> of type <b>Web application</b>. Add this page's address to Authorised JavaScript origins, for example <code>https://faizalmansur2.github.io</code>.</li>
+          <li>Paste the client ID below. It is saved in this browser only.</li>
+        </ol>
+        <label class="f" for="clientId" style="max-width:560px">OAuth client ID<input id="clientId" placeholder="123456789-abc.apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <div class="block">
+        <h2>OpenAI API</h2>
+        <p class="sec prose">Optional. Use it when the company network blocks the in-browser model. Audio goes to OpenAI in 10-minute blocks (whisper-1, about US$0.006 per minute).</p>
+        <label class="f" for="oaKey" style="max-width:560px">API key<input id="oaKey" type="password" placeholder="sk-…" autocomplete="off"></label>
+        <label class="chk"><input type="checkbox" id="oaRem"> Remember the key in this browser</label>
+      </div>
+      <div class="block" style="border-bottom:0">
+        <h2>Coming next: animated explainer</h2>
+        <p class="sec prose">Phase 2 reads the scene pack (storyboard.json, keyframes and transcript) and rebuilds each scene as clean animation or real photos, timed to the narration.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog class="drawer" id="dDrive" aria-labelledby="dTitle">
+  <div class="dw">
+    <div class="dw-hd"><h2 id="dTitle" class="grow">Open from Google Drive</h2><button class="btn sm" id="dClose">Close panel</button></div>
+    <div class="dw-bd">
+      <div class="inl"><label class="f" for="dQ">Search Drive videos<input id="dQ" type="search" placeholder="factory tour"></label><button class="btn" id="dSearch">Search</button></div>
+      <div class="inl"><label class="f" for="dLink">Drive share link<input id="dLink" placeholder="https://drive.google.com/file/d/…"></label><button class="btn" id="dOpen">Open link</button></div>
+      <div class="status" id="dStat" role="status"><span class="t"></span><div class="bar"><i></i></div></div>
+      <div class="panel" id="dList" aria-live="polite"></div>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="confirm" id="dConfirm" aria-labelledby="cTitle" aria-describedby="cBody">
+  <div class="cf">
+    <h2 id="cTitle"></h2>
+    <p id="cBody" class="sec"></p>
+    <div class="row"><button class="btn" id="cCancel">Cancel</button><button class="btn danger" id="cOk"></button></div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const p2=n=>String(n).padStart(2,'0');
+const fmt=t=>{t=Math.max(0,t||0);const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(1)};
+const stamp=(t,sep)=>{const ms=Math.round(Math.max(0,t)*1000);return `${p2(Math.floor(ms/3600000))}:${p2(Math.floor(ms/60000)%60)}:${p2(Math.floor(ms/1000)%60)}${sep}${String(ms%1000).padStart(3,'0')}`};
+const mb=b=>(b/1048576).toFixed(b>1e8?0:1)+' MB';
+const plural=(n,w)=>`${n.toLocaleString()} ${w}${n===1?'':'s'}`;
+const store={get(k,d){try{const v=localStorage.getItem('fzes.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('fzes.'+k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem('fzes.'+k)}catch(e){}}};
+const S={file:null,url:null,name:'video',duration:0,w:0,h:0,frames:[],segments:[],scenes:[],decoded:null,a16:null,token:null,tokenExp:0,stopF:false,stopT:false,busyF:false,busyT:false,busyC:false,playable:null,key:null,srcFile:null,converted:null,srcCodec:''};
+const video=$('#video');
+
+/* ---------- feedback ---------- */
+let tt;
+function toast(msg,o={}){const t=$('#toast');t.replaceChildren();t.classList.toggle('err',!!o.error);
+ const sp=document.createElement('span');sp.textContent=msg;t.append(sp);
+ const add=(label,fn)=>{const b=document.createElement('button');b.className='btn sm';b.textContent=label;b.onclick=()=>{fn();t.classList.remove('on')};t.append(b)};
+ if(o.detail)add('Copy error details',()=>navigator.clipboard.writeText(o.detail).catch(()=>{}));
+ if(o.action)add(o.label,o.action);
+ t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),(o.detail||o.action)?10000:5000)}
+const fail=(msg,detail)=>toast(msg,{error:true,detail});
+function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+function stat(id,text,frac){const e=$(id);e.classList.toggle('on',text!=null);if(text!=null){e.querySelector('.t').textContent=text;if(frac!=null)e.querySelector('i').style.transform=`scaleX(${Math.min(1,Math.max(0,frac))})`}}
+function confirmDlg(title,body,ok){return new Promise(res=>{const d=$('#dConfirm'),prev=document.activeElement;let done=false;
+ const end=v=>{if(done)return;done=true;d.close();if(prev&&prev.focus)prev.focus();res(v)};
+ $('#cTitle').textContent=title;$('#cBody').textContent=body;$('#cOk').textContent=ok;
+ $('#cOk').onclick=()=>end(true);$('#cCancel').onclick=()=>end(false);d.oncancel=e=>{e.preventDefault();end(false)};d.onclick=e=>{if(e.target===d)end(false)};
+ d.showModal();$('#cCancel').focus()})}
+function needVideo(mode){if(!S.file){toast('Open a video first, then try again.',{action:()=>$('#file').click(),label:'Open video file'});return false}
+ if(mode==='audio')return true;
+ if(S.playable===false){toast(S.busyC?'Frames need the playable copy that is being prepared now. Transcription can run in the meantime.':'Frames need a playable copy of this video. Prepare it first, then try again.',{action:()=>$('#convGo').focus(),label:'Go to conversion'});return false}
+ if(S.playable==null){toast('The video is still loading. Try again in a moment.');return false}return true}
+
+/* ---------- tabs (click + arrow keys) ---------- */
+function openTab(n,focus){$$('.tab').forEach(b=>{const on=b.dataset.tab===n;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;if(on&&focus)b.focus()});$$('.pane').forEach(p=>p.classList.toggle('on',p.id==='tab-'+n));store.set('tab',n)}
+$$('.tab').forEach(b=>{b.onclick=()=>openTab(b.dataset.tab);b.onkeydown=e=>{const t=$$('.tab'),i=t.indexOf(b);if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();openTab(t[(i+(e.key==='ArrowRight'?1:t.length-1))%t.length].dataset.tab,true)}}});
+openTab(store.get('tab','frames'));
+
+/* ---------- remembered settings ---------- */
+['fps','mode','thr','ifmt','q','maxw','engine','model','lang','clientId','tFmt','convPreset'].forEach(k=>{const el=$('#'+k),v=store.get(k,null);if(v!=null)el.value=v;el.addEventListener('change',()=>store.set(k,el.value))});
+$('#gpu').checked=store.get('gpu',true);$('#gpu').onchange=e=>store.set('gpu',e.target.checked);
+const rk=store.get('oaKey','');if(rk){$('#oaKey').value=rk;$('#oaRem').checked=true}
+const syncKey=()=>{$('#oaRem').checked?store.set('oaKey',$('#oaKey').value.trim()):store.del('oaKey')};
+$('#oaKey').onchange=syncKey;$('#oaRem').onchange=syncKey;
+
+/* ---------- validation (blur first, clear on edit) ---------- */
+const rules={
+ fps:v=>(v===''||isNaN(+v)||+v<0.01||+v>60)?'Enter a rate from 0.01 to 60 frames per second.':'',
+ t0:v=>(v===''||isNaN(+v)||+v<0)?'Enter a start time of 0 seconds or more.':(S.duration&&+v>=S.duration?`Enter a start time before ${S.duration.toFixed(1)} seconds.`:''),
+ t1:v=>v===''?'':((isNaN(+v)||+v<=(+$('#t0').value||0))?'Enter an end time later than the start time.':'')};
+function check(id){const el=$('#'+id),m=rules[id](el.value.trim()),e=$('#'+id+'Err');el.setAttribute('aria-invalid',m?'true':'false');e.textContent=m;e.hidden=!m;return !m}
+function clearErr(id){const el=$('#'+id);if(el.getAttribute('aria-invalid')==='true'){el.setAttribute('aria-invalid','false');$('#'+id+'Err').hidden=true}}
+Object.keys(rules).forEach(id=>{const el=$('#'+id);el.addEventListener('blur',()=>check(id));el.addEventListener('input',()=>clearErr(id));el.addEventListener('focus',()=>clearErr(id))});
+
+function hints(){const f=+$('#fps').value;
+ if(f>0)$('#fpsHint').textContent=f>=1?`${f} frame${f==1?'':'s'} every second`:`1 frame every ${(1/f).toFixed(1)} seconds`;
+ $('#thrHint').textContent=`Mark a scene start when ${$('#thr').value}% of the picture changes`;
+ $('#qHint').textContent=Math.round($('#q').value*100)+'%'+($('#ifmt').value==='image/png'?' (PNG is always lossless)':'');
+ if(S.duration&&f>0){const t0=+$('#t0').value||0,t1=+$('#t1').value||S.duration,n=Math.max(0,Math.floor((Math.min(t1,S.duration)-t0)*f)+1);$('#est').textContent=`About ${plural(n,'frame')} to sample`+(n>3000?'. Consider a lower rate.':'')}else $('#est').textContent=''}
+['fps','thr','q','ifmt','t0','t1'].forEach(k=>$('#'+k).addEventListener('input',hints));hints();
+
+/* ---------- record header ---------- */
+function renderRec(){
+ const has=!!S.file;$('#recBtns').hidden=!has;
+ $('#recName').textContent=has?S.srcFile.name:'No video open';
+ $('#recMeta').textContent=has?[S.duration?fmt(S.duration):'',S.w?`${S.w}×${S.h}`:'',mb(S.srcFile.size),S.converted?`converted from ${S.srcCodec?S.srcCodec.toUpperCase():'original format'} to MP4`:'',S.playable===false?(S.busyC?'preparing a playable copy':'needs a playable copy'):''].filter(Boolean).join(' · '):'Open a video to extract frames, transcribe the narration and build a storyboard.';
+ $('#cFrames').textContent=S.frames.length||'';$('#cSegs').textContent=S.segments.length||'';$('#cScenes').textContent=S.scenes.length||''}
+
+/* ---------- opening a video ---------- */
+$('#file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(b.dataset.act==='open')$('#file').click();else if(b.dataset.act==='drive')openDrive(b)});
+const drop=$('#drop');
+document.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over')});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)drop.classList.remove('over')});
+document.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');const f=e.dataTransfer.files[0];if(f)loadFile(f)});
+
+function workSummary(){return [S.frames.length&&plural(S.frames.length,'frame'),S.segments.length&&plural(S.segments.length,'transcript line'),S.scenes.length&&plural(S.scenes.length,'scene')].filter(Boolean)}
+function resetWork(){S.frames.forEach(f=>URL.revokeObjectURL(f.url));S.frames=[];S.segments=[];S.scenes=[];S.decoded=null;S.a16=null;renderSheet();renderSegs();renderBoard()}
+const VEXT=/\.(mp4|m4v|mov|webm|mkv|ogv|avi|wmv|flv|mpe?g|m2v|ts|mts|m2ts|3gp|3g2|vob|asf|hevc|h265|mxf|f4v)$/i;
+async function loadFile(file){
+ if(!file)return;
+ if(!(file.type||'').startsWith('video/')&&!VEXT.test(file.name))return fail(`"${file.name}" isn't a video file. Open a video such as MP4, MOV, MKV, AVI or WMV instead.`);
+ if(S.busyF||S.busyT||S.busyC)return toast('Stop the running job first (extraction, transcription or conversion), then open the new video.');
+ const w=workSummary();
+ if(S.file&&w.length&&!(await confirmDlg(`Replace "${S.srcFile.name}"?`,`Opening "${file.name}" discards ${w.join(', ')} from the current video. Transcripts and storyboard notes stay saved in this browser.`,'Discard and open')))return;
+ resetWork();
+ S.srcFile=file;S.converted=null;S.srcCodec='';S.key='proj.'+file.name+'|'+file.size;
+ S.name=file.name.replace(/\.[^.]+$/,'').replace(/[^\w\-]+/g,'_').slice(0,60)||'video';
+ showConv(null);setVideo(file);renderRec();renderAllEmpty();offerRestore();
+}
+let loadTimer;
+function setVideo(file){
+ if(S.url)URL.revokeObjectURL(S.url);
+ S.file=file;S.url=URL.createObjectURL(file);S.duration=0;S.w=0;S.h=0;S.playable=null;
+ document.body.classList.add('has-video');document.body.classList.remove('bad-video');
+ video.onloadedmetadata=()=>{if(!video.videoWidth)return unplayable();clearTimeout(loadTimer);S.playable=true;S.duration=video.duration;S.w=video.videoWidth;S.h=video.videoHeight;renderRec();hints();renderAllEmpty()};
+ video.onerror=()=>unplayable();
+ clearTimeout(loadTimer);loadTimer=setTimeout(()=>{if(S.playable==null)unplayable()},15000);
+ video.src=S.url;
+}
+function unplayable(){
+ clearTimeout(loadTimer);
+ if(S.converted){S.playable=false;renderRec();return fail("The converted video still can't be played in this browser. Try the latest Chrome or Edge, or convert with the Best option.")}
+ if(S.playable===false)return;
+ S.playable=false;video.removeAttribute('src');video.load();document.body.classList.add('bad-video');
+ showConv('need');renderRec();convert();
+}
+/* ---------- saved work (auto-persisted per video) ---------- */
+const pkey=()=>S.file?S.key:null;
+let pt;function persist(){clearTimeout(pt);pt=setTimeout(()=>{const k=pkey();if(!k)return;
+ if(!S.segments.length&&!S.scenes.length)return;
+ store.set(k,{saved:Date.now(),segments:S.segments,scenes:S.scenes.map(c=>({start:c.start,end:c.end,type:c.type,notes:c.notes,text:c.text,ft:c.frame?c.frame.t:c.ft}))})},400)}
+function offerRestore(){const d=store.get(pkey(),null);$('#restore').hidden=!d;if(!d)return;
+ $('#restoreTxt').textContent=`Saved work from ${new Date(d.saved).toLocaleString()}: ${[d.segments.length&&plural(d.segments.length,'transcript line'),d.scenes.length&&plural(d.scenes.length,'scene')].filter(Boolean).join(', ')}.`}
+$('#restoreYes').onclick=()=>{const d=store.get(pkey(),null);$('#restore').hidden=true;if(!d)return;
+ S.segments=d.segments||[];S.scenes=(d.scenes||[]).map(c=>({...c,frame:null}));linkFrames();renderSegs();renderBoard();
+ toast('Saved work restored.'+(S.scenes.length&&!S.frames.length?' Extract frames to bring back the scene keyframes.':''))};
+$('#restoreNo').onclick=async()=>{const d=store.get(pkey(),null);if(!d)return;
+ if(await confirmDlg(`Discard saved work for "${S.srcFile.name}"?`,`This deletes ${[d.segments.length&&plural(d.segments.length,'transcript line'),d.scenes.length&&plural(d.scenes.length,'scene')].filter(Boolean).join(' and ')} saved in this browser. It can't be undone.`,'Discard saved work')){store.del(pkey());$('#restore').hidden=true}};
+function linkFrames(){if(!S.frames.length)return;S.scenes.forEach(c=>{if(c.frame)return;let best=null,bd=Infinity;S.frames.forEach(f=>{const d=Math.abs(f.t-(c.ft??c.start));if(d<bd){bd=d;best=f}});c.frame=best})}
+
+/* ---------- empty states ---------- */
+function emptyHTML(title,text,btnId,label){return `<div class="empty"><h3>${title}</h3><p>${text}</p><button class="btn pri" ${btnId==='open'?'data-act="open"':`data-go="${btnId}"`}>${label}</button></div>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)$('#'+b.dataset.go).click()});
+function renderAllEmpty(){if(!S.frames.length)renderSheet();if(!S.segments.length)renderSegs();if(!S.scenes.length)renderBoard()}
+
+/* ---------- frame extraction ---------- */
+const sc=document.createElement('canvas');sc.width=32;sc.height=18;const sx=sc.getContext('2d',{willReadFrequently:true});
+function sig(src){sx.drawImage(src,0,0,32,18);const d=sx.getImageData(0,0,32,18).data,g=new Float32Array(576);for(let i=0;i<576;i++)g[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10;return g}
+function diff(a,b){let s=0;for(let i=0;i<a.length;i++)s+=Math.abs(a[i]-b[i]);return s/a.length/255*100}
+const once=(el,ev)=>new Promise(r=>el.addEventListener(ev,r,{once:true}));
+function seek(v,t){return new Promise(r=>{if(Math.abs(v.currentTime-t)<1e-4&&v.readyState>=2)return r();v.addEventListener('seeked',()=>r(),{once:true});v.currentTime=t})}
+function setBusyF(on){S.busyF=on;$('#go').hidden=on;$('#stop').hidden=!on;if(!on)$('#go').focus({preventScroll:true})}
+
+$('#go').onclick=async()=>{
+ if(!needVideo())return;
+ const bad=['fps','t0','t1'].filter(id=>!check(id));
+ if(bad.length){if(bad[0]!=='fps')$('#outOpts').open=true;$('#'+bad[0]).focus();return}
+ if(S.frames.length&&!(await confirmDlg(`Replace ${plural(S.frames.length,'frame')} from "${S.srcFile.name}"?`,'Extracting again removes the current frames and your selection. Storyboard scenes keep their keyframes.','Replace frames')))return;
+ extract().catch(err=>{setBusyF(false);fail('Frame extraction stopped because the video could not be read. Try a lower frame rate or convert the video to MP4.',String(err&&err.stack||err))});
+};
+$('#stop').onclick=()=>{S.stopF=true};
+async function extract(){
+ const fps=+$('#fps').value,mode=$('#mode').value,thr=+$('#thr').value,type=$('#ifmt').value,q=+$('#q').value,maxw=+$('#maxw').value;
+ setBusyF(true);S.stopF=false;resetFrames();stat('#fStat','Preparing video…',0);
+ const v=document.createElement('video');v.muted=true;v.preload='auto';v.playsInline=true;v.src=S.url;
+ await once(v,'loadeddata');
+ const dur=v.duration,t0=Math.max(0,+$('#t0').value||0),t1=Math.min(dur,+$('#t1').value||dur);
+ const k=maxw&&v.videoWidth>maxw?maxw/v.videoWidth:1,W=Math.round(v.videoWidth*k),H=Math.round(v.videoHeight*k);
+ const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d');
+ const step=1/fps,total=Math.floor((t1-t0)*fps)+1,ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[type];
+ let cutSig=null,n=0;
+ for(let i=0;i<total&&!S.stopF;i++){
+  const t=Math.min(t0+i*step,dur-0.04);
+  await seek(v,t);cx.drawImage(v,0,0,W,H);
+  const g=sig(cv),d=cutSig?diff(g,cutSig):100,cut=d>=thr;
+  if(cut)cutSig=g;
+  stat('#fStat',`Sampling ${fmt(t)} of ${fmt(t1)}, ${plural(n,'frame')} kept`,(i+1)/total);
+  if(mode==='changes'&&!cut)continue;
+  const blob=await new Promise(r=>cv.toBlob(r,type,q));n++;
+  const m=Math.floor(t/60),s=(t-m*60).toFixed(2).padStart(5,'0');
+  const f={t,blob,url:URL.createObjectURL(blob),sel:true,cut,file:`frame_${String(n).padStart(4,'0')}_${p2(m)}m${s}s.${ext}`};
+  S.frames.push(f);appendCard(f,S.frames.length-1);
+ }
+ v.removeAttribute('src');v.load();
+ linkFrames();if(S.scenes.length)renderBoard();
+ stat('#fStat',`${S.stopF?'Stopped':'Done'}: ${plural(n,'frame')} at ${W}×${H}, ${plural(S.frames.filter(f=>f.cut).length,'scene start')} found`,1);
+ setBusyF(false);counts();renderRec();
+}
+function resetFrames(){const keep=new Set(S.scenes.map(c=>c.frame).filter(Boolean));S.frames.forEach(f=>{if(!keep.has(f))URL.revokeObjectURL(f.url)});S.frames=[];$('#sheet').innerHTML='';counts()}
+const CHECK='<svg aria-hidden="true"><use href="#i-ok"/></svg>';
+function cardHTML(f,i){return `<figure class="fr${f.sel?' on':''}" data-i="${i}"><button class="pick" aria-pressed="${f.sel}" aria-label="Select frame at ${fmt(f.t)}"><img src="${f.url}" alt=""><span class="box">${CHECK}</span></button>
+ <figcaption><button class="tm" data-seek="${f.t}">${fmt(f.t)}</button>${f.cut?'<span class="meta">Scene start</span>':''}<span class="grow"></span><button class="ic btn" data-dl="${i}" aria-label="Download frame at ${fmt(f.t)}" data-tip="Download frame"><svg aria-hidden="true"><use href="#i-dl"/></svg></button></figcaption></figure>`}
+function appendCard(f,i){const sh=$('#sheet');if(i===0){sh.innerHTML='';sh.hidden=false;$('#sheetWrap').querySelector('.empty')?.remove()}sh.insertAdjacentHTML('beforeend',cardHTML(f,i));if(i%10===0){counts();renderRec()}}
+function renderSheet(){const sh=$('#sheet');
+ if(S.frames.length){sh.hidden=false;sh.innerHTML=S.frames.map(cardHTML).join('');$('#sheetWrap').querySelector('.empty')?.remove()}
+ else{sh.innerHTML='';sh.hidden=true;$('#sheetWrap').querySelector('.empty')?.remove();$('#sheetWrap').insertAdjacentHTML('beforeend',S.file?emptyHTML('No frames yet','Frames give you the key visuals of the video and mark where each scene starts, which the storyboard uses.','go','Extract frames'):emptyHTML('No video open','Open an explainer video to pull out its frames at the rate you choose.','open','Open video file'))}
+ counts();renderRec()}
+function counts(){const n=S.frames.length,s=S.frames.filter(f=>f.sel).length;$('#fTools').hidden=!n;$('#fCount').textContent=`${s} of ${plural(n,'frame')} selected`;$('#zip').textContent=s?`Download ${plural(s,'frame')} (ZIP)`:'Download selected (ZIP)'}
+$('#sheet').onclick=e=>{
+ const sk=e.target.closest('[data-seek]');if(sk){video.currentTime=+sk.dataset.seek;return}
+ const dl=e.target.closest('[data-dl]');if(dl){const f=S.frames[+dl.dataset.dl];save(f.blob,`${S.name}_${f.file}`);return}
+ const pk=e.target.closest('.pick');if(!pk)return;const fr=pk.closest('.fr'),f=S.frames[+fr.dataset.i];f.sel=!f.sel;fr.classList.toggle('on',f.sel);pk.setAttribute('aria-pressed',f.sel);counts()};
+const setSel=fn=>{S.frames.forEach(f=>f.sel=fn(f));S.frames.forEach((f,i)=>{const fr=$(`.fr[data-i="${i}"]`);if(fr){fr.classList.toggle('on',f.sel);fr.querySelector('.pick').setAttribute('aria-pressed',f.sel)}});counts()};
+$('#selAll').onclick=()=>setSel(()=>true);$('#selNone').onclick=()=>setSel(()=>false);$('#selCuts').onclick=()=>setSel(f=>f.cut);
+
+async function makeZip(files,extra,name,statId){
+ if(!window.JSZip)return fail("The ZIP tool didn't load, so files can't be bundled. Reload the page while online, or download frames one at a time.");
+ const z=new JSZip();files.forEach(([p,b])=>z.file(p,b));Object.entries(extra||{}).forEach(([p,c])=>z.file(p,c));
+ const blob=await z.generateAsync({type:'blob',compression:'STORE'},m=>stat(statId,`Packing ZIP… ${m.percent.toFixed(0)}%`,m.percent/100));
+ save(blob,name);stat(statId,`Saved ${name} (${mb(blob.size)})`,1);
+}
+$('#zip').onclick=()=>{const sel=S.frames.filter(f=>f.sel);if(!sel.length)return toast('Select at least one frame, then download again.',{action:()=>setSel(()=>true),label:'Select all'});
+ const csv='file,time_s,timecode,scene_start\n'+sel.map(f=>`${f.file},${f.t.toFixed(3)},${stamp(f.t,'.')},${f.cut?1:0}`).join('\n');
+ makeZip(sel.map(f=>['frames/'+f.file,f.blob]),{'frames.csv':csv},`${S.name}_frames.zip`,'#fStat')};
+
+/* ---------- audio ---------- */
+const AUDIO_ERR="No readable audio track was found in this video. Check that it has sound, or convert it to MP4 with AAC audio.";
+async function decodeFile(file){const buf=await file.arrayBuffer(),ac=new (window.AudioContext||window.webkitAudioContext)();try{return await ac.decodeAudioData(buf)}finally{ac.close()}}
+async function decoded(){
+ if(S.decoded)return S.decoded;
+ for(const f of [S.converted,S.srcFile].filter(Boolean)){try{S.decoded=await decodeFile(f);return S.decoded}catch(e){}}
+ const x=new Error(S.busyC?"This file's audio can't be read directly. It will be readable once the playable copy is ready; try again then.":AUDIO_ERR);x.user=true;throw x}
+async function audio16(){
+ if(S.a16)return S.a16;const d=await decoded();
+ const off=new OfflineAudioContext(1,Math.ceil(d.duration*16000),16000),src=off.createBufferSource();
+ src.buffer=d;src.connect(off.destination);src.start();S.a16=(await off.startRendering()).getChannelData(0);return S.a16}
+function encodeWav(chs,sr){const n=chs[0].length,c=chs.length,b=new ArrayBuffer(44+n*c*2),d=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)d.setUint8(o+i,s.charCodeAt(i))};
+ w(0,'RIFF');d.setUint32(4,36+n*c*2,true);w(8,'WAVE');w(12,'fmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,c,true);d.setUint32(24,sr,true);d.setUint32(28,sr*c*2,true);d.setUint16(32,c*2,true);d.setUint16(34,16,true);w(36,'data');d.setUint32(40,n*c*2,true);
+ let o=44;for(let i=0;i<n;i++)for(let k=0;k<c;k++){const x=Math.max(-1,Math.min(1,chs[k][i]));d.setInt16(o,x<0?x*32768:x*32767,true);o+=2}return b}
+async function wavJob(btn,fn){if(!needVideo('audio'))return;btn.disabled=true;stat('#aStat','Reading the audio track…',0.3);
+ try{await fn();stat('#aStat','Audio saved.',1)}catch(e){stat('#aStat',null);e.user?fail(e.message):fail('The audio could not be exported. Try again, or convert the video to MP4.',String(e&&e.stack||e))}btn.disabled=false}
+$('#wav16').onclick=e=>wavJob(e.currentTarget,async()=>{const a=await audio16();save(new Blob([encodeWav([a],16000)],{type:'audio/wav'}),`${S.name}_speech16k.wav`)});
+$('#wavFull').onclick=e=>wavJob(e.currentTarget,async()=>{const d=await decoded(),ch=[];for(let i=0;i<Math.min(2,d.numberOfChannels);i++)ch.push(d.getChannelData(i));save(new Blob([encodeWav(ch,d.sampleRate)],{type:'audio/wav'}),`${S.name}_audio.wav`)});
+
+/* ---------- transcription ---------- */
+const WSRC=`
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
+env.allowLocalModels = false;
+let asr = null, key = '';
+self.onmessage = async (e) => {
+  const { audio, model, language, device } = e.data;
+  try {
+    if (!asr || key !== model + device) {
+      asr = await pipeline('automatic-speech-recognition', model, {
+        device,
+        dtype: device === 'webgpu' ? { encoder_model: 'fp32', decoder_model_merged: 'q4' } : 'q8',
+        progress_callback: (p) => self.postMessage({ type: 'load', p })
+      });
+      key = model + device;
+    }
+    self.postMessage({ type: 'run' });
+    const opts = { chunk_length_s: 30, stride_length_s: 5, return_timestamps: true };
+    if (!model.endsWith('.en')) { opts.task = 'transcribe'; if (language) opts.language = language; }
+    const out = await asr(audio, opts);
+    self.postMessage({ type: 'done', out });
+  } catch (err) { self.postMessage({ type: 'error', msg: String((err && err.message) || err) }); }
+};`;
+let worker=null;const dl={};
+function getWorker(){if(!worker)worker=new Worker(URL.createObjectURL(new Blob([WSRC],{type:'text/javascript'})),{type:'module'});return worker}
+function askWorker(msg,label){return new Promise((res,rej)=>{const w=getWorker();
+ w.onmessage=e=>{const d=e.data;
+  if(d.type==='load'&&d.p.status==='progress'&&d.p.total){dl[d.p.file]=[d.p.loaded,d.p.total];const L=Object.values(dl).reduce((a,x)=>a+x[0],0),T=Object.values(dl).reduce((a,x)=>a+x[1],0);stat('#tStat',`Downloading the speech model (first time only): ${mb(L)} of ${mb(T)}`,L/T)}
+  else if(d.type==='run')stat('#tStat',label,null);
+  else if(d.type==='done')res(d.out);else if(d.type==='error')rej(new Error(d.msg))};
+ w.onerror=e=>{e.preventDefault();const x=new Error('worker failed to start: '+(e.message||'module import blocked'));x.blocked=true;rej(x)};
+ w.postMessage(msg,[msg.audio.buffer])})}
+function quiet(a,c,sr){const w=Math.floor(sr*0.02),r=sr*2;let best=c,bv=Infinity;for(let p=Math.max(0,c-r);p<Math.min(a.length-w,c+r);p+=w){let v=0;for(let k=0;k<w;k++){const x=a[p+k];v+=x*x}if(v<bv){bv=v;best=p}}return best+(w>>1)}
+function blocks(a,sr,len){const out=[];let s=0;while(s<a.length){let e=Math.min(a.length,s+len*sr);if(e<a.length)e=quiet(a,e,sr);out.push([s,e]);s=e}return out}
+async function openaiBlock(chunk,off){
+ const key=$('#oaKey').value.trim();if(!key){const x=new Error('Add an OpenAI API key in Settings, then transcribe again.');x.user=true;throw x}
+ const fd=new FormData();fd.append('file',new Blob([encodeWav([chunk],16000)],{type:'audio/wav'}),'audio.wav');fd.append('model','whisper-1');fd.append('response_format','verbose_json');
+ const lg={english:'en',malay:'ms'}[$('#lang').value];if(lg)fd.append('language',lg);
+ const r=await fetch('https://api.openai.com/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+key},body:fd});
+ if(!r.ok){const x=new Error('OpenAI '+r.status+': '+(await r.text()).slice(0,400));x.openai=r.status;throw x}
+ const j=await r.json();return (j.segments||[]).map(x=>({s:off+x.start,e:off+x.end,text:x.text.trim()})).filter(x=>x.text)}
+function setBusyT(on){S.busyT=on;$('#tr').hidden=on;$('#trStop').hidden=!on;if(!on)$('#tr').focus({preventScroll:true})}
+
+$('#tr').onclick=async()=>{
+ if(!needVideo('audio'))return;
+ const engine=$('#engine').value,model=$('#model').value,language=$('#lang').value;
+ if(engine==='local'&&language==='malay'&&model.endsWith('.en')){$('#model').focus();return toast('English-only models skip Malay speech. Pick a multilingual model, then transcribe again.')}
+ if(S.segments.length&&!(await confirmDlg(`Replace the transcript of "${S.srcFile.name}"?`,`Transcribing again replaces ${plural(S.segments.length,'line')}, including any edits you made.`,'Replace transcript')))return;
+ transcribe(engine,model,language);
+};
+$('#trStop').onclick=()=>{S.stopT=true;stat('#tStat','Stopping after this block…',null)};
+async function transcribe(engine,model,language){
+ setBusyT(true);S.stopT=false;
+ try{
+  stat('#tStat','Reading the audio track…',0.02);
+  const a=await audio16(),sr=16000,bl=blocks(a,sr,engine==='openai'?600:120);
+  S.segments=[];renderSegs();
+  let device=(engine==='local'&&$('#gpu').checked&&'gpu' in navigator)?'webgpu':'wasm';
+  for(let b=0;b<bl.length&&!S.stopT;b++){
+   const [s,e]=bl[b],off=s/sr,len=(e-s)/sr,label=`Transcribing ${fmt(off)} to ${fmt(off+len)} (block ${b+1} of ${bl.length}, ${device==='webgpu'?'GPU':'CPU'})…`;
+   stat('#tStat',label,b/bl.length);
+   let segs;
+   if(engine==='openai')segs=await openaiBlock(a.slice(s,e),off);
+   else{
+    let out;
+    try{out=await askWorker({audio:a.slice(s,e),model,language,device},label)}
+    catch(err){if(device!=='webgpu'||err.blocked)throw err;device='wasm';worker&&worker.terminate();worker=null;toast('The GPU path failed, so transcription continues on the CPU (slower).');out=await askWorker({audio:a.slice(s,e),model,language,device},label)}
+    segs=(out.chunks||[]).map(c=>({s:off+(c.timestamp[0]??0),e:off+(c.timestamp[1]??len),text:(c.text||'').trim()})).filter(x=>x.text);
+   }
+   S.segments.push(...segs);renderSegs();persist();
+  }
+  const words=S.segments.reduce((n,g)=>n+g.text.split(/\s+/).length,0);
+  stat('#tStat',`${S.stopT?'Stopped':'Done'}: ${plural(S.segments.length,'line')}, ${plural(words,'word')}`,1);
+ }catch(err){stat('#tStat',null);const d=String(err&&err.stack||err);
+  if(err.user)fail(err.message);
+  else if(err.blocked)fail("The speech model couldn't load, so transcription stopped. Switch the engine to OpenAI in Settings, or try on another network.",d);
+  else if(err.openai)fail(err.openai===401?'OpenAI rejected the API key, so nothing was transcribed. Check the key in Settings and try again.':'OpenAI could not transcribe this block. Wait a minute and try again.',err.message);
+  else fail('Transcription stopped partway. Lines done so far are kept; try again or pick a smaller model.',d)}
+ setBusyT(false);renderRec();
+}
+function renderSegs(){const n=S.segments.length;$('#tTools').hidden=!n;$('#tCount').textContent=plural(n,'line');
+ $('#segs').innerHTML=n?S.segments.map((g,i)=>`<div class="seg"><button class="tm" data-seek="${g.s}" aria-label="Play from ${fmt(g.s)}">${fmt(g.s)}</button><textarea data-i="${i}" rows="1" aria-label="Transcript line at ${fmt(g.s)}">${esc(g.text)}</textarea></div>`).join('')
+  :(S.file?emptyHTML('No transcript yet','A timed transcript becomes the narration for each scene in the storyboard, and exports as subtitles.','tr','Transcribe audio'):emptyHTML('No video open','Open an explainer video to turn its narration into timed, editable text.','open','Open video file'));
+ renderRec()}
+$('#segs').onclick=e=>{const b=e.target.closest('[data-seek]');if(b){video.currentTime=+b.dataset.seek;video.play().catch(()=>{})}};
+$('#segs').oninput=e=>{const t=e.target.closest('textarea');if(t){S.segments[+t.dataset.i].text=t.value;persist()}};
+const plain=()=>S.segments.map(g=>g.text).join(' ').replace(/\s+/g,' ').trim();
+function exportT(k){const G=S.segments;
+ if(k==='txt')return [plain(),'text/plain','txt'];
+ if(k==='ttxt')return [G.map(g=>`[${fmt(g.s)}] ${g.text}`).join('\n'),'text/plain','txt'];
+ if(k==='srt')return [G.map((g,i)=>`${i+1}\n${stamp(g.s,',')} --> ${stamp(g.e,',')}\n${g.text}\n`).join('\n'),'text/plain','srt'];
+ if(k==='vtt')return ['WEBVTT\n\n'+G.map(g=>`${stamp(g.s,'.')} --> ${stamp(g.e,'.')}\n${g.text}\n`).join('\n'),'text/vtt','vtt'];
+ return [JSON.stringify(G.map(g=>({start:+g.s.toFixed(3),end:+g.e.toFixed(3),text:g.text})),null,2),'application/json','json']}
+$('#dlT').onclick=()=>{const k=$('#tFmt').value,[body,mime,ext]=exportT(k);save(new Blob([body],{type:mime}),`${S.name}_transcript${k==='ttxt'?'_timed':''}.${ext}`)};
+const copy=(t,what)=>navigator.clipboard.writeText(t).then(()=>toast(what+' copied.'),()=>fail('The browser blocked copying. Download the file instead.'));
+$('#copyT').onclick=()=>copy(plain(),'Transcript');
+
+/* ---------- storyboard ---------- */
+const TYPES=[['animation','Animation'],['photo','Real photo'],['diagram','Diagram or chart'],['title','Title card'],['screen','Screen recording'],['mixed','Photo with animated overlay']];
+function attach(){S.scenes.forEach(c=>c.text=S.segments.filter(g=>{const m=(g.s+g.e)/2;return m>=c.start&&m<c.end}).map(g=>g.text).join(' ').trim())}
+$('#build').onclick=async()=>{
+ if(!needVideo())return;
+ if(!S.frames.length){openTab('frames');return toast('Scene starts come from the frames. Extract frames first, then build the storyboard.',{action:()=>$('#go').click(),label:'Extract frames'})}
+ if(S.scenes.length&&!(await confirmDlg(`Rebuild the storyboard for "${S.srcFile.name}"?`,`This replaces ${plural(S.scenes.length,'scene')}, including their visual choices, narration edits and notes.`,'Rebuild storyboard')))return;
+ const cuts=S.frames.filter(f=>f.cut);
+ S.scenes=cuts.map((f,i)=>({start:i===0?Math.min(f.t,+$('#t0').value||0):f.t,end:i+1<cuts.length?cuts[i+1].t:S.duration,frame:f,type:'animation',notes:'',text:''}));
+ attach();renderBoard();persist();
+ if(!S.segments.length)toast('Narration is empty until you transcribe. After transcribing, choose Re-attach narration.',{action:()=>openTab('audio'),label:'Open transcript'});
+};
+function renderBoard(){const n=S.scenes.length;$('#bTools').hidden=!n;$('#repull').hidden=!n;$('#bCount').textContent=plural(n,'scene');
+ $('#board').innerHTML=n?S.scenes.map((c,i)=>`<article class="scene" data-i="${i}">${c.frame?`<img src="${c.frame.url}" alt="Keyframe of scene ${i+1}">`:'<div class="noimg">Extract frames to show this keyframe</div>'}<div class="flds">
+  <div class="hd"><h3>Scene ${i+1}</h3><span class="tc">${fmt(c.start)} to ${fmt(c.end)} · ${(c.end-c.start).toFixed(1)} s</span><span class="grow"></span>
+  <button class="btn sm" data-act2="play">Play scene</button>${i<n-1?'<button class="btn sm" data-act2="merge">Merge with next</button>':''}</div>
+  <label class="f" for="ty${i}">Clean-version visual<select id="ty${i}" data-k="type">${TYPES.map(([v,l])=>`<option value="${v}"${c.type===v?' selected':''}>${l}</option>`).join('')}</select></label>
+  <label class="f" for="tx${i}">Narration<textarea id="tx${i}" data-k="text" rows="3">${esc(c.text)}</textarea></label>
+  <label class="f" for="no${i}">Notes for the clean version<textarea id="no${i}" data-k="notes" rows="2" aria-describedby="noh${i}">${esc(c.notes)}</textarea><span class="help" id="noh${i}">What to show, what to remove, on-screen labels</span></label>
+ </div></article>`).join('')
+  :(S.file?emptyHTML('No storyboard yet','The storyboard pairs each scene\'s keyframe with its narration, ready for the animated version.','build','Build storyboard'):emptyHTML('No video open','Open an explainer video to plan its clean animated version scene by scene.','open','Open video file'));
+ renderRec()}
+$('#board').addEventListener('input',e=>{const el=e.target.closest('[data-k]');if(!el)return;S.scenes[+el.closest('.scene').dataset.i][el.dataset.k]=el.value;persist()});
+$('#board').onclick=e=>{const b=e.target.closest('[data-act2]');if(!b)return;const i=+b.closest('.scene').dataset.i,c=S.scenes[i];
+ if(b.dataset.act2==='play'){video.currentTime=c.start;video.play().catch(()=>{});return}
+ const before=S.scenes.map(x=>({...x})),nx=S.scenes[i+1];
+ c.end=nx.end;c.text=[c.text,nx.text].filter(Boolean).join(' ');c.notes=[c.notes,nx.notes].filter(Boolean).join(' ');S.scenes.splice(i+1,1);renderBoard();persist();
+ toast(`Scenes ${i+1} and ${i+2} merged.`,{action:()=>{S.scenes=before;renderBoard();persist()},label:'Undo merge'})};
+$('#repull').onclick=()=>{if(!S.segments.length)return toast('There is no transcript yet. Transcribe the audio first.',{action:()=>openTab('audio'),label:'Open transcript'});attach();renderBoard();persist();toast('Narration re-attached from the current transcript.')};
+const ext=f=>f.file.split('.').pop();
+function boardData(){return{version:1,source:{file:S.srcFile&&S.srcFile.name,converted:!!S.converted,duration:+S.duration.toFixed(3),width:S.w,height:S.h},
+ created:new Date().toISOString(),scenes:S.scenes.map((c,i)=>({id:i+1,start:+c.start.toFixed(3),end:+c.end.toFixed(3),duration:+(c.end-c.start).toFixed(3),visual:c.type,narration:c.text,notes:c.notes,keyframe:c.frame?`keyframes/scene_${p2(i+1)}.${ext(c.frame)}`:null})),
+ transcript:S.segments.map(g=>({start:+g.s.toFixed(3),end:+g.e.toFixed(3),text:g.text}))}}
+$('#bJson').onclick=()=>save(new Blob([JSON.stringify(boardData(),null,2)],{type:'application/json'}),`${S.name}_storyboard.json`);
+$('#bCopy').onclick=()=>copy(S.scenes.map((c,i)=>`Scene ${i+1} (${fmt(c.start)} to ${fmt(c.end)}): ${TYPES.find(x=>x[0]===c.type)[1]}\nNarration: ${c.text||'none'}${c.notes?'\nNotes: '+c.notes:''}`).join('\n\n'),'Storyboard');
+$('#bZip').onclick=()=>{const d=boardData(),extra={'storyboard.json':JSON.stringify(d,null,2)};
+ if(S.segments.length){extra['transcript.srt']=exportT('srt')[0];extra['transcript.txt']=exportT('txt')[0]}
+ makeZip(S.scenes.map((c,i)=>c.frame?[d.scenes[i].keyframe,c.frame.blob]:null).filter(Boolean),extra,`${S.name}_scenepack.zip`,'#bStat')};
+
+/* ---------- format conversion (ffmpeg.wasm, single-thread build: no special server headers needed) ---------- */
+const FFV='0.12.15',FCV='0.12.10';
+const FF_SOURCES=[
+ {name:'this site',ff:new URL('vendor/ffmpeg/',location.href).href,core:new URL('vendor/ffmpeg-core/',location.href).href,parts:2,local:true},
+ {name:'unpkg.com',ff:`https://unpkg.com/@ffmpeg/ffmpeg@${FFV}/dist/esm/`,core:`https://unpkg.com/@ffmpeg/core@${FCV}/dist/esm/`},
+ {name:'cdn.jsdelivr.net',ff:`https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@${FFV}/dist/esm/`,core:`https://cdn.jsdelivr.net/npm/@ffmpeg/core@${FCV}/dist/esm/`}];
+let ff=null,ffWasm=null,ffErrors=[];
+const withTimeout=(p,ms,what)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error(what+' timed out')),ms))]);
+async function fetchParts(urls,total){const parts=[];let got=0;
+ for(const u of urls){const r=await fetch(u);if(!r.ok)throw new Error(`HTTP ${r.status} for ${u}`);const rd=r.body.getReader();
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;stat('#cStat',`Downloading the video converter (32 MB, first time only): ${mb(got)}`,Math.min(1,got/total))}}
+ if(got<1e6)throw new Error('converter file too small ('+got+' bytes), probably blocked by a proxy');
+ return URL.createObjectURL(new Blob(parts,{type:'application/wasm'}))}
+async function tryLoad(src){
+ const {FFmpeg}=await withTimeout(import(src.ff+'index.js'),30000,'loading converter script');
+ const wasm=await fetchParts(src.parts?[0,1].map(i=>`${src.core}ffmpeg-core.wasm.part${i}`):[`${src.core}ffmpeg-core.wasm`],32232419);
+ stat('#cStat','Starting the video converter…',null);
+ const worker=src.local?src.ff+'worker.js':URL.createObjectURL(new Blob([`import '${src.ff}worker.js';`],{type:'text/javascript'}));
+ const f=new FFmpeg();
+ try{await withTimeout(f.load({coreURL:src.core+'ffmpeg-core.js',wasmURL:wasm,classWorkerURL:worker}),60000,'starting converter')}catch(e){try{f.terminate()}catch(_){}URL.revokeObjectURL(wasm);throw e}
+ ffWasm=wasm;return f}
+async function getFF(){
+ if(ff)return ff;ffErrors=[];
+ for(const src of FF_SOURCES){
+  if(src.local&&location.protocol==='file:'){ffErrors.push('this site: skipped because the page was opened as a local file (file://)');continue}
+  try{stat('#cStat',`Loading the video converter from ${src.name}…`,null);ff=await tryLoad(src);return ff}
+  catch(e){ffErrors.push(`${src.name}: ${e&&e.message||e}`)}}
+ const x=new Error('converter failed to load\n'+ffErrors.join('\n'));x.loadFail=true;throw x}
+function showConv(state){const n=$('#conv');n.hidden=!state;if(!state)return;
+ const need=state==='need',done=state==='done';
+ $('#convPresetL').hidden=!need||S.busyC;$('#convGo').hidden=!need||S.busyC;$('#convStop').hidden=!S.busyC;$('#convSave').hidden=!done;$('#convHide').hidden=!done;
+ if(need){const c=S.srcCodec?S.srcCodec.toUpperCase():'';
+  $('#convTitle').textContent=S.busyC?`Preparing a playable copy of "${S.srcFile.name}"`:`"${S.srcFile.name}" needs a playable copy`;
+  $('#convTxt').textContent=(c==='HEVC'?'This video is HEVC (H.265), which Chrome can only play when the PC graphics hardware decodes it, and this PC does not. ':c?`This video is ${c}, which browsers can't play. `:"This browser can't play this video's format. ")+
+   (S.busyC?'A copy is being made on this computer; you can transcribe the audio meanwhile.':'Choose Try again to make a copy on this computer. For future recordings, turn off High efficiency video in the phone camera settings to skip this step.')}
+ if(done){$('#convTitle').textContent='Converted to MP4';$('#convTxt').textContent='Download the converted file and open it next time, so it plays straight away without converting again.'}}
+function setBusyC(on){S.busyC=on;showConv(on||S.playable===false?'need':'done')}
+$('#convGo').onclick=()=>convert();
+$('#convStop').onclick=()=>{S.stopC=true;if(ff){ff.terminate();ff=null}};
+$('#convHide').onclick=()=>showConv(null);
+$('#convSave').onclick=()=>S.converted&&save(S.converted,S.converted.name);
+async function convert(){
+ const src=S.srcFile,preset=$('#convPreset').value;if(!src||S.busyC)return;
+ S.stopC=false;setBusyC(true);stat('#cStat','Loading the converter…',0);
+ const log=[],onLog=({message})=>{log.push(message);if(log.length>300)log.shift()};
+ let f,mounted=false;
+ try{
+  f=await getFF();f.on('log',onLog);
+  let inPath;
+  try{await f.createDir('/in').catch(()=>{});await f.mount('WORKERFS',{files:[src]},'/in');mounted=true;inPath='/in/'+src.name}
+  catch(e){stat('#cStat','Reading the video into memory…',null);inPath='input'+(src.name.match(/\.[^.]+$/)||['.bin'])[0];await f.writeFile(inPath,new Uint8Array(await src.arrayBuffer()))}
+  log.length=0;await f.exec(['-hide_banner','-i',inPath]);
+  const info=log.join('\n'),vc=((info.match(/Video: ([\w-]+)/)||[])[1]||'').toLowerCase(),ac=((info.match(/Audio: ([\w-]+)/)||[])[1]||'').toLowerCase();
+  const dm=info.match(/Duration: (\d+):(\d+):([\d.]+)/),dur=dm?(+dm[1])*3600+(+dm[2])*60+(+dm[3]):0;
+  if(!vc)throw Object.assign(new Error('no video stream found'),{user:"No video stream was found in this file, so there's nothing to convert. Check the file opens in a media player."});
+  S.srcCodec=vc;showConv('need');renderRec();
+  const onProg=({time})=>{const t=time/1e6;if(dur&&t>0)stat('#cStat',`${jobLabel}: ${fmt(t)} of ${fmt(dur)}`,t/dur)};
+  f.on('progress',onProg);
+  const audio=ac?(ac==='aac'?['-c:a','copy']:['-c:a','aac','-b:a','128k']):[];
+  const tail=[...audio,'-movflags','+faststart','out.mp4'];
+  let jobLabel,ret=1;
+  if(vc==='h264'&&preset!=='fast'){jobLabel='Repackaging (no re-encode, quick)';stat('#cStat',jobLabel+'…',0);
+   ret=await f.exec(['-hide_banner','-i',inPath,'-map','0:v:0','-map','0:a:0?','-c:v','copy',...tail]);
+   if(ret!==0&&!S.stopC)await f.deleteFile('out.mp4').catch(()=>{})}
+  if(ret!==0&&!S.stopC){jobLabel=`Converting ${vc.toUpperCase()} to H.264`;stat('#cStat',jobLabel+'…',0);
+   const v=['-c:v','libx264','-preset','ultrafast','-crf',preset==='high'?'20':'23','-pix_fmt','yuv420p'];
+   if(preset!=='high')v.push('-vf',"scale=-2:'min(720,ih)'");if(preset==='fast')v.push('-r','15');
+   ret=await f.exec(['-hide_banner','-i',inPath,'-map','0:v:0','-map','0:a:0?',...v,...tail])}
+  f.off('progress',onProg);
+  if(ret!==0)throw new Error('ffmpeg exit '+ret+'\n'+log.slice(-25).join('\n'));
+  const data=await f.readFile('out.mp4');await f.deleteFile('out.mp4').catch(()=>{});
+  if(mounted)await f.unmount('/in').catch(()=>{});
+  const out=new File([data.buffer],S.name+'.mp4',{type:'video/mp4'});
+  S.converted=out;stat('#cStat',`Done: ${mb(out.size)} MP4 ready`,1);
+  setVideo(out);S.busyC=false;showConv('done');renderRec();
+  toast('Converted to MP4. The video is ready for frames and transcription.',{action:()=>save(out,out.name),label:'Download converted MP4'});
+ }catch(e){
+  if(f)f.off('log',onLog);
+  S.busyC=false;showConv('need');
+  if(S.stopC){stat('#cStat','Conversion stopped.',null);return}
+  stat('#cStat',null);
+  if(e.user)fail(e.user);
+  else if(/abort|terminate/i.test(String(e)))return;
+  else if(e.loadFail)fail(location.protocol==='file:'?"The video converter can't start from a page opened as a local file. Open the app from its GitHub Pages address instead.":"The video converter couldn't load, so no playable copy was made. Check that the vendor folder is uploaded next to index.html, then choose Try again.",e.message);
+  else if(/memory|OOM|out of bounds/i.test(String(e)))fail('The video is too large to convert in the browser. Convert it with HandBrake or VLC to MP4 (H.264), then open that file.',String(e));
+  else fail('The conversion failed partway. Try the Fastest option, or convert the file with HandBrake or VLC to MP4 (H.264).',String(e&&e.stack||e));
+  if(ff){ff.terminate();ff=null}
+ }
+ if(f)f.off('log',onLog);
+}
+
+/* ---------- Google Drive (slide-over) ---------- */
+const loadScript=src=>new Promise((r,j)=>{const s=document.createElement('script');s.src=src;s.onload=r;s.onerror=()=>j(new Error('load failed: '+src));document.head.appendChild(s)});
+if($('#clientId').value.trim())loadScript('https://accounts.google.com/gsi/client').catch(()=>{});
+function auth(){return new Promise(res=>{
+ const id=$('#clientId').value.trim();
+ if(!id){openTab('settings');$('#clientId').focus();toast('Drive needs a Google OAuth client ID. Follow the steps in Settings, then open Drive again.');return res(false)}
+ if(S.token&&Date.now()<S.tokenExp)return res(true);
+ if(!(window.google&&google.accounts&&google.accounts.oauth2)){loadScript('https://accounts.google.com/gsi/client').then(()=>toast('Google sign-in is ready. Choose Open from Drive again.'),e=>fail("Google sign-in couldn't load, so Drive is unavailable. Use Open video file with your Drive for desktop folder instead.",e.message));return res(false)}
+ google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/drive.readonly',
+  callback:r=>{if(r.error){fail('Google sign-in did not finish, so Drive stays closed. Try again.',r.error);return res(false)}S.token=r.access_token;S.tokenExp=Date.now()+(r.expires_in-60)*1000;res(true)},
+  error_callback:e=>{fail('The Google sign-in window was closed or blocked. Allow pop-ups for this page and try again.',e&&e.type);res(false)}}).requestAccessToken()})}
+async function gfetch(url){const r=await fetch(url,{headers:{Authorization:'Bearer '+S.token}});if(!r.ok){if(r.status===401)S.token=null;const x=new Error('Drive '+r.status+': '+(await r.text()).slice(0,400));x.status=r.status;throw x}return r}
+const driveFail=e=>fail(e.status===401?'Your Google sign-in expired, so Drive stopped. Open Drive again to sign back in.':e.status===404?"That Drive file wasn't found or isn't shared with this account. Check the link and try again.":'Google Drive did not return the file. Try again in a moment.',e.message);
+const API='https://www.googleapis.com/drive/v3/files';
+let driveTrigger=null;
+async function listDrive(){
+ const raw=$('#dQ').value.trim(),q=raw.replace(/['\\]/g,'');
+ const query=`mimeType contains 'video/' and trashed=false`+(q?` and name contains '${q}'`:'');
+ $('#dList').innerHTML='<div class="skel"><i></i></div>'.repeat(6);
+ try{const j=await (await gfetch(`${API}?q=${encodeURIComponent(query)}&orderBy=modifiedTime desc&pageSize=50&fields=files(id,name,size,modifiedTime)&supportsAllDrives=true&includeItemsFromAllDrives=true`)).json();
+  const f=j.files||[];
+  $('#dList').innerHTML=f.length?f.map(x=>`<button class="ditem" data-id="${esc(x.id)}"><span>${esc(x.name)}</span><span class="meta">${x.size?mb(+x.size)+' · ':''}${esc((x.modifiedTime||'').slice(0,10))}</span></button>`).join('')
+   :(raw?`<div class="empty"><h3>No videos match "${esc(raw)}"</h3><p>Search looks at file names in your Drive and shared drives.</p><button class="btn" id="dClear">Clear search</button></div>`:'<div class="empty"><h3>No videos in this Drive</h3><p>Upload an explainer video to Google Drive, or paste a share link above.</p></div>')}
+ catch(e){$('#dList').innerHTML='';driveFail(e)}}
+async function driveOpen(id){
+ try{const meta=await (await gfetch(`${API}/${encodeURIComponent(id)}?fields=id,name,size,mimeType&supportsAllDrives=true`)).json();
+  const r=await gfetch(`${API}/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`),total=+meta.size||0,rd=r.body.getReader(),parts=[];let got=0;
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;stat('#dStat',`Downloading ${meta.name}: ${mb(got)}${total?' of '+mb(total):''}`,total?got/total:null)}
+  stat('#dStat',null);closeDrive();loadFile(new File(parts,meta.name,{type:meta.mimeType||'video/mp4'}))}
+ catch(e){stat('#dStat',null);driveFail(e)}}
+async function openDrive(trigger){driveTrigger=trigger;if(!(await auth()))return;$('#dDrive').showModal();$('#dQ').focus();if(!$('#dList').children.length)listDrive()}
+function closeDrive(){$('#dDrive').close()}
+$('#dDrive').addEventListener('close',()=>{if(driveTrigger&&driveTrigger.isConnected)driveTrigger.focus()});
+$('#dDrive').addEventListener('click',e=>{if(e.target===$('#dDrive'))closeDrive()});
+$('#dClose').onclick=closeDrive;$('#dSearch').onclick=listDrive;$('#dQ').onkeydown=e=>{if(e.key==='Enter')listDrive()};
+$('#dList').onclick=e=>{if(e.target.closest('#dClear')){$('#dQ').value='';$('#dQ').focus();return listDrive()}const b=e.target.closest('[data-id]');if(b)driveOpen(b.dataset.id)};
+$('#dOpen').onclick=()=>{const v=$('#dLink').value.trim(),m=v.match(/\/d\/([\w-]{10,})/)||v.match(/[?&]id=([\w-]{10,})/)||v.match(/^([\w-]{20,})$/);m?driveOpen(m[1]):toast('Paste a link that looks like drive.google.com/file/d/…, then choose Open link.')};
+
+renderRec();renderAllEmpty();
+}
+</script>
+</body>
+</html>
