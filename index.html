@@ -763,6 +763,7 @@ $('#bZip').onclick=()=>{const d=boardData(),extra={'storyboard.json':JSON.string
 const FFV='0.12.15',FCV='0.12.10';
 const FF_SOURCES=[
  {name:'this site',ff:new URL('vendor/ffmpeg/',location.href).href,core:new URL('vendor/ffmpeg-core/',location.href).href,parts:2,local:true},
+ {name:'this site (same folder)',ff:new URL('./',location.href).href,core:new URL('./',location.href).href,parts:2,local:true},
  {name:'unpkg.com',ff:`https://unpkg.com/@ffmpeg/ffmpeg@${FFV}/dist/esm/`,core:`https://unpkg.com/@ffmpeg/core@${FCV}/dist/esm/`},
  {name:'cdn.jsdelivr.net',ff:`https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@${FFV}/dist/esm/`,core:`https://cdn.jsdelivr.net/npm/@ffmpeg/core@${FCV}/dist/esm/`}];
 let ff=null,ffWasm=null,ffErrors=[];
